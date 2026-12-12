@@ -25,7 +25,7 @@ Owner builds of the app read `downloads/module.json` (`versionCode`, `versionNam
 
 ## Theme gallery
 
-The theme section of `index.html` (the tab strip and its manifest, between `themes:begin` and `themes:end`) and the pictures in `assets/themes/<id>/` are written by `tools/build_themes.py` from the pack files; `assets/themes.js` draws the chosen pack (including wallpaper, notification cards, Settings backgrounds & collapsing headers, keyboard, dialer, Quick panel tiles, all 4 multicolor icon styles, switches & scrubbers, multicolor status bar icons, lock screen clock/PIN/pattern & fingerprint animation, volume/brightness bars, and popup dialog boxes). `tools/themes.json` lists the packs in tab order. To refresh after packs change:
+The theme section of `index.html` (the tab strip and its manifest, between `themes:begin` and `themes:end`) and the pictures in `assets/themes/<id>/` are written by `tools/build_themes.py` from the pack files; `assets/themes.js` draws the chosen pack (including wallpaper, notification cards, Settings backgrounds & collapsing headers, keyboard, dialer, 3D & Flat Quick panel tiles, all 4 multicolor icon styles, switches & scrubbers, multicolor status bar icons, lock screen clock/PIN/pattern & fingerprint animation, volume/brightness bars, and popup dialog boxes). `tools/themes.json` lists the packs in tab order. To refresh after packs change:
 
     python3 tools/build_themes.py --packs <folder with <id>.zip> --work <scratch folder> --changed-only
 

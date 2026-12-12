@@ -136,19 +136,104 @@ export function syncSettingsQueue(
   };
 }
 
+export const FORCE_POST_NEXT_VALUE = '__next__';
+
+export interface SelectOption {
+  label: string;
+  value: string;
+}
+
+/**
+ * Builds the dropdown options for the moderator force-post dialog:
+ * the automatic Next in Queue / Randomizer option followed by every pack
+ * in the catalog sorted alphabetically by display name.
+ */
+export function buildForcePostPackOptions(packs: readonly CatalogPack[]): SelectOption[] {
+  const sorted = [...packs].sort((a, b) =>
+    a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
+  );
+  return [
+    { label: 'Next in Queue / Randomizer (Auto)', value: FORCE_POST_NEXT_VALUE },
+    ...sorted.map((pack) => ({ label: pack.name, value: pack.id })),
+  ];
+}
+
+/**
+ * Extracts a single selected value from a Devvit `select` form field
+ * (which arrives as `string[]` in Devvit, or a plain string in tests).
+ */
+export function resolveSelectedFormValue(raw: unknown): string | undefined {
+  if (Array.isArray(raw)) {
+    const first = raw[0];
+    return typeof first === 'string' && first.trim() ? first.trim() : undefined;
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    return raw.trim();
+  }
+  return undefined;
+}
+
 export interface SelectionResult {
   pack: CatalogPack;
-  source: 'queue' | 'random';
+  source: 'queue' | 'random' | 'manual';
   cycleReset: boolean;
   nextState: BotState;
+}
+
+/**
+ * Selects a specific theme pack chosen manually by a moderator, updating the
+ * cycle tracker and removing it from any pending queue without repeating it
+ * randomly during the current cycle.
+ */
+export function selectSpecificThemePack(
+  state: BotState,
+  packs: readonly CatalogPack[],
+  packId: string,
+  nowMs: number
+): SelectionResult {
+  if (packs.length === 0) {
+    throw new Error('Catalog contains no theme packs.');
+  }
+
+  const packById = new Map(packs.map((pack) => [pack.id, pack]));
+  const chosen = packById.get(packId);
+  if (!chosen) {
+    throw new Error(`Unknown theme pack: ${packId}`);
+  }
+
+  const remainingQueue = state.themeQueue.filter((id) => id !== chosen.id);
+  let postedInCycle = state.postedInCycle.filter((id) => packById.has(id));
+  let cycleReset = false;
+
+  if (postedInCycle.length >= packs.length) {
+    postedInCycle = [];
+    cycleReset = true;
+  }
+  if (!postedInCycle.includes(chosen.id)) {
+    postedInCycle = [...postedInCycle, chosen.id];
+  }
+
+  return {
+    pack: chosen,
+    source: 'manual',
+    cycleReset,
+    nextState: {
+      ...state,
+      themeQueue: remainingQueue,
+      postedInCycle,
+      lastThemePostAtMs: nowMs,
+      lastThemePackId: chosen.id,
+      totalThemePosts: state.totalThemePosts + 1,
+    },
+  };
 }
 
 /**
  * Picks the next theme pack to post:
  * 1. Pops the next valid pack in FIFO order from `state.themeQueue` when non-empty.
  * 2. Otherwise selects randomly from packs not yet in `state.postedInCycle`.
- * 3. Only resets `postedInCycle` once all packs in the catalog (all 50 new theme
- *    packs) have been posted via queue or randomly.
+ * 3. Only resets `postedInCycle` once all packs in the catalog have been posted
+ *    via queue, manual force-post, or random selection.
  */
 export function selectNextThemePack(
   state: BotState,

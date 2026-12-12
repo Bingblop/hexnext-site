@@ -6,8 +6,7 @@ export interface ThemeCopyPlan {
   title: string;
   headline: string;
   intro: string;
-  techSpecs: string[];
-  paletteSummary: string;
+  highlights: string[];
   footerHashtag: string;
   websiteLabel: string;
   websiteUrl: string;
@@ -26,46 +25,28 @@ export interface ChangelogCopyPlan {
   playStoreUrl: string;
 }
 
-function totalArtworkCount(pack: CatalogPack): number {
-  return (pack.partCounts || []).reduce((acc, part) => acc + (Number(part?.count) || 0), 0);
-}
-
 /**
- * Generates factual, high-craft technical copy highlighting the pack name,
- * verified #Hex Next overlay architecture, multicolor icon inventory, and
- * exact footer links.
+ * Composes short, jargon-free showcase copy highlighting what the theme pack
+ * looks like, its visual polish, and crisp icon quality across Dark & Light screens.
  */
 export function composeThemeCopy(pack: CatalogPack, config: BotConfig): ThemeCopyPlan {
-  const iconTotal = totalArtworkCount(pack);
-  const partBreakdown = (pack.partCounts || [])
-    .filter((p) => p && p.count > 0)
-    .map((p) => `${p.count} ${p.label}`)
-    .join(' · ');
+  const slideCount = Array.isArray(pack.slides) && pack.slides.length > 0 ? pack.slides.length : 15;
+  const packLook =
+    typeof pack.description === 'string' && pack.description.trim()
+      ? pack.description.trim()
+      : `${pack.name} brings bold colors, crisp high-detail multicolor icons, and a cohesive dark and light look across your phone.`;
 
-  const surfacesList =
-    Array.isArray(pack.surfaces) && pack.surfaces.length > 0
-      ? pack.surfaces.join(', ')
-      : 'Full-Bleed Wallpaper, Notification Cards, Settings Backgrounds & Headers, Samsung Keyboard, and Phone Dialer';
-
-  const slideCount = Array.isArray(pack.slides) && pack.slides.length > 0 ? pack.slides.length : 14;
-  const techSpecs: string[] = [
-    `All 4 Multicolor Icon Styles Included Per Pack (${iconTotal}+ unique slots per pack): ${partBreakdown || 'Settings icons, My Files icons, Quick Panel glyphs, Power Menu, Navigation Bar, App Info buttons, and Lock Screen fingerprint art'} — shown in Frameless Icons (Unique), Frameless Icons (Universal / Generic), Framed Icons (Unique), and Framed Icons (Universal / Generic), including all 31 Settings dashboard icons plus cross-app samples.`,
-    `Complete Dual-Mode Surface Coverage: ${surfacesList} engineered for both Dark and Light One UI modes.`,
-    'Custom Pack Switches, SeekBar Scrubbers, One UI Pack-Art Switches, Checkboxes, Radios & Volume/Brightness Bars: includes Dark & Light custom switches, sculpted SeekBar scrubbers, One UI pill switches with pack art, custom checkboxes/radios, dialog box frames, and matching slider tracks.',
-    'Native FRRO Overlay Compilation with Per-Role Material 3 Expressive Surface Separation: maps background container tokens independently from elevated card surfaces to preserve contrast across Samsung and Material apps.',
-    'Multi-Version One UI Rule-Table Architecture: compiled with verified target maps spanning Samsung One UI 7, 8, 8.5, 9, and 9.5.',
+  const highlights: string[] = [
+    '4 multicolor icon styles — Frameless and Framed in both Unique and Universal looks, with sharp, vibrant icons across Settings, My Files, Power Menu, and more.',
+    '3D & Flat Quick Panel icons — includes full sets of both vivid 3D tile icons and clean Flat Quick Panel icons.',
+    'Full Dark & Light coverage — matching wallpaper, keyboards, notification cards, Settings backgrounds and headers, multicolor status bar icons, switches, sliders, phone dialer, and lock screen art.',
   ];
 
-  const paletteSummary =
-    `Dark Palette: Background ${pack.colors.bg} · Card ${pack.colors.card} · Primary Accent ${pack.colors.accent} · Secondary Accent ${pack.colors.second} | ` +
-    `Light Palette: Page ${pack.colors.page} · Card ${pack.colors.pageCard} · Accent ${pack.colors.pageAccent}`;
-
   return {
-    title: `${pack.name} — Hex One Themer Multicolor Custom Art Theme Pack`,
-    headline: `${pack.name} Theme Pack Showcase`,
-    intro: `Spotlight on ${pack.name}, a complete multicolor custom artwork theme pack crafted for Samsung One UI with Hex One Themer. Browse all ${slideCount} clean, full-resolution artwork cards below — starting with the pack wallpaper cover, followed by all 4 multicolor icon styles (Frameless & Framed, Unique & Universal), Dark & Light stacked Settings Header + Notification + Samsung Keyboard art, Dark | Light split Settings backgrounds, 3D Quick Panel tiles, Lock Screen clock/icons/fingerprint animation, PIN & Pattern art, Dark & Light switches/checkboxes/scrubbers, multicolor Status Bar icons, and Phone Dialer + Volume/Brightness bars + Nav Bar + Popup Dialog boxes.`,
-    techSpecs,
-    paletteSummary,
+    title: `${pack.name} — Hex One Themer Theme Pack`,
+    headline: `${pack.name} Theme Pack`,
+    intro: `${packLook} Browse all ${slideCount} full-resolution previews below.`,
+    highlights,
     footerHashtag: '#HexOneThemer',
     websiteLabel: 'Hex One Themer Website',
     websiteUrl: config.websiteUrl,
@@ -160,23 +141,14 @@ export function buildThemeRichText(
     p.text({ text: plan.intro });
   });
 
-  rt.heading({ level: 3 }, (h) => {
-    h.rawText('Technical Specifications & Artwork Inventory');
-  });
-
   rt.list({ ordered: false }, (list) => {
-    for (const spec of plan.techSpecs) {
+    for (const itemText of plan.highlights) {
       list.item((item) => {
         item.paragraph((p) => {
-          p.text({ text: spec });
+          p.text({ text: itemText });
         });
       });
     }
-    list.item((item) => {
-      item.paragraph((p) => {
-        p.text({ text: plan.paletteSummary });
-      });
-    });
   });
 
   for (const slide of uploadedSlides) {

@@ -14,6 +14,7 @@ import {
   buildFreshJsonRequest,
   buildSlideUploadItem,
   createInitialState,
+  FORCE_POST_NEXT_VALUE,
   getDueChangelogs,
   isThemePostDue,
   matchFlairId,
@@ -21,6 +22,7 @@ import {
   normalizeModuleVersion,
   selectNextThemePack,
   selectSlidesForPost,
+  selectSpecificThemePack,
   syncSettingsQueue,
 } from './logic.ts';
 import type {
@@ -286,7 +288,9 @@ async function uploadPlayBadgeIfConfigured(
   }
 }
 
-export async function publishNextThemePack(options: { force?: boolean } = {}): Promise<PublishOutcome> {
+export async function publishNextThemePack(
+  options: { force?: boolean; packId?: string } = {}
+): Promise<PublishOutcome> {
   const config = await loadConfig();
   if (!options.force && !config.themeAutoPostEnabled) {
     return { posted: false, reason: 'theme_auto_post_disabled' };
@@ -304,9 +308,21 @@ export async function publishNextThemePack(options: { force?: boolean } = {}): P
   }
 
   try {
+    const currentState = await loadState();
+    if (!options.force && !isThemePostDue(currentState.lastThemePostAtMs, config.postIntervalHours, nowMs)) {
+      return { posted: false, reason: 'interval_not_elapsed' };
+    }
     const catalog = await fetchCatalog(config);
-    const syncedState = syncSettingsQueue(stateBeforeSync, config.themeQueueRaw, catalog.packs);
-    const selection = selectNextThemePack(syncedState, catalog.packs, nowMs);
+    const syncedState = syncSettingsQueue(currentState, config.themeQueueRaw, catalog.packs);
+    const requestedPackId =
+      typeof options.packId === 'string' &&
+      options.packId.trim() &&
+      options.packId.trim() !== FORCE_POST_NEXT_VALUE
+        ? options.packId.trim()
+        : undefined;
+    const selection = requestedPackId
+      ? selectSpecificThemePack(syncedState, catalog.packs, requestedPackId, nowMs)
+      : selectNextThemePack(syncedState, catalog.packs, nowMs);
     const pack = selection.pack;
 
     const includePlayBadge = Boolean(config.playStoreUrl);

@@ -4,6 +4,7 @@ export interface PackColors {
   ink: string;
   accent: string;
   second: string;
+  qsTile?: string;
   page: string;
   pageCard: string;
   pageInk: string;
@@ -25,6 +26,7 @@ export interface PartCount {
 export interface CatalogPack {
   id: string;
   name: string;
+  description?: string;
   artVersion?: string;
   colors: PackColors;
   slides: SlideEntry[];

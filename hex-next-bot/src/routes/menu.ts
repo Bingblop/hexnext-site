@@ -7,9 +7,13 @@ import {
   loadConfig,
   loadState,
   publishDueChangelogs,
-  publishNextThemePack,
 } from '../features/publisher.ts';
-import { getDueChangelogs, syncSettingsQueue } from '../features/logic.ts';
+import {
+  buildForcePostPackOptions,
+  FORCE_POST_NEXT_VALUE,
+  getDueChangelogs,
+  syncSettingsQueue,
+} from '../features/logic.ts';
 
 export const menu = new Hono();
 
@@ -36,8 +40,7 @@ menu.post('/open-queue-form', async (c) => {
           name: 'queueThemes',
           form: {
             title: 'Queue Upcoming Theme Packs',
-            description:
-              'Enter comma- or newline-separated theme pack IDs or names in the exact order they should post next. Leave blank to clear the queue and resume the 50-pack non-repeating randomizer.',
+            description: `Enter comma- or newline-separated theme pack IDs or names in the exact order they should post next. Leave blank to clear the queue and resume the ${catalog.packs.length}-pack non-repeating randomizer.`,
             fields: [
               {
                 type: 'paragraph',
@@ -69,35 +72,47 @@ menu.post('/open-queue-form', async (c) => {
 
 menu.post('/post-theme-now', async (c) => {
   try {
-    const outcome = await publishNextThemePack({ force: true });
-    if (outcome.posted) {
-      const resetNote = outcome.cycleReset ? ' (50-pack cycle reset!)' : '';
-      return c.json<UiResponse>(
-        {
-          showToast: {
-            text: `Posted ${outcome.packName ?? outcome.packId}${resetNote}`,
-            appearance: 'success',
-          },
-          ...(outcome.postUrl ? { navigateTo: outcome.postUrl } : {}),
-        },
-        200
-      );
-    }
-    const detail = outcome.detail ? ` (${outcome.detail.slice(0, 120)})` : '';
+    const config = await loadConfig();
+    const state = await loadState();
+    const catalog = await fetchCatalog(config);
+    const synced = syncSettingsQueue(state, config.themeQueueRaw, catalog.packs);
+    const options = buildForcePostPackOptions(catalog.packs);
+    const nextQueuedPack = synced.themeQueue
+      .map((id) => catalog.packs.find((p) => p.id === id))
+      .find((pack) => pack !== undefined);
+    const nextQueuedName = nextQueuedPack ? nextQueuedPack.name : 'Random unposted pack';
+
     return c.json<UiResponse>(
       {
-        showToast: {
-          text: `Theme post skipped: ${outcome.reason ?? 'unknown'}${detail}`,
+        showForm: {
+          name: 'forcePostTheme',
+          form: {
+            title: 'Force Post Theme Pack',
+            description: `Pick any of the ${catalog.packs.length} theme packs in the catalog to publish immediately, or leave Auto selected to post the next queued/random pack.`,
+            fields: [
+              {
+                type: 'select',
+                name: 'packId',
+                label: 'Theme Pack',
+                options,
+                defaultValue: [FORCE_POST_NEXT_VALUE],
+                required: true,
+                helpText: `Auto next up: ${nextQueuedName} · Cycle progress: ${synced.postedInCycle.length}/${catalog.packs.length}.`,
+              },
+            ],
+            acceptLabel: 'Post Now',
+            cancelLabel: 'Cancel',
+          },
         },
       },
       200
     );
   } catch (error) {
-    console.error('Manual theme post failed:', error);
+    console.error('Failed to open force-post theme picker:', error);
     return c.json<UiResponse>(
       {
         showToast: {
-          text: `Theme post failed: ${error instanceof Error ? error.message : 'error'}`,
+          text: `Unable to load theme catalog: ${error instanceof Error ? error.message : 'error'}`,
         },
       },
       200

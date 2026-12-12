@@ -42,7 +42,7 @@
       "themeQueue": {
         "type": "paragraph",
         "label": "Theme Pack Queue (Posted Next in Order)",
-        "helpText": "Optional comma- or newline-separated theme pack IDs or names to post next in exact order (e.g. galaxy, aquatica, kameha). Leave blank to pick randomly without repeating until all 50 packs have been posted.",
+        "helpText": "Optional comma- or newline-separated theme pack IDs or names to post next in exact order (e.g. galaxy, aquatica, kameha). Leave blank to pick randomly without repeating until all 53 packs have been posted.",
         "defaultValue": ""
       },
       "changelogDelayHours": {
@@ -109,8 +109,8 @@
         "endpoint": "/internal/menu/open-queue-form"
       },
       {
-        "label": "Hex Next Bot: Post Next Theme Pack Now",
-        "description": "Immediately publish the next queued or random unposted theme pack",
+        "label": "Hex Next Bot: Post Theme Pack Now",
+        "description": "Pick any theme pack from the catalog (or post the next queued/random pack) immediately",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-theme-now"
@@ -124,7 +124,7 @@
       },
       {
         "label": "Hex Next Bot: Status",
-        "description": "View 50-pack cycle progress, active queue, and toggle states",
+        "description": "View 53-pack cycle progress, active queue, and toggle states",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/status"
@@ -139,7 +139,8 @@
     ]
   },
   "forms": {
-    "queueThemes": "/internal/form/queue-themes-submit"
+    "queueThemes": "/internal/form/queue-themes-submit",
+    "forcePostTheme": "/internal/form/force-post-theme-submit"
   },
   "marketingAssets": {
     "icon": "assets/app-icon.png"
