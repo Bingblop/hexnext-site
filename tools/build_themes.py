@@ -49,8 +49,10 @@ TILE = 96            # tile of the controls sheet, px
 ATLAS_W = 720        # width of a look's sprite sheet, px
 ICON_SHARE = 0.9     # how much of its tile an icon fills; the rest is transparent padding around it
 PARTS_COLS = 8
-BUILD_SCHEMA_VERSION = 4
-OWNED = re.compile(r"(wallpaper|card|card-night|settings-bg|settings-bg-night|settings-header|settings-header-night|keyboard|keyboard-night|dialpad|dialpad-night|bar|bar-night|dialog-box|dialog-box-night|lock-clock|lock-pin|lock-pattern|status-bar|parts|look-[a-z0-9-]+)\.webp")
+BUILD_SCHEMA_VERSION = 5
+OWNED = re.compile(r"(wallpaper|card|card-night|settings-bg|settings-bg-night|settings-header|settings-header-night|keyboard|keyboard-night|dialpad|dialpad-night|bar|bar-night|dialog-box|dialog-box-night|lock-clock|lock-pin|lock-pattern|status-bar|flat-qs|parts|look-[a-z0-9-]+)\.webp")
+FLAT_QS_TILE = 60
+FLAT_QS_COLS = ATLAS_W // FLAT_QS_TILE
 ICON_LOOKS: list[tuple[str, str, tuple[str, ...]]] = [
     ("unique-frameless", "Frameless Icons (Unique)", ("-unique-frameless", "-frameless", "-unique", "")),
     ("regular-frameless", "Frameless Icons (Generic)", ("-frameless", "")),
@@ -266,6 +268,51 @@ class Pack:
 
 def rgb(colour: str) -> tuple[int, int, int]:
     return tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def _normalize_hex(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    m = re.fullmatch(r"#?(?:[0-9a-fA-F]{2})?([0-9a-fA-F]{6})", value.strip())
+    return "#" + m.group(1).upper() if m else None
+
+
+def _qs_tile_bg(pack: Pack) -> str:
+    """Resolves the pack's active Quick panel tile background matching Android PackArtSheet.kt."""
+    cols = pack.json.get("colours") if isinstance(pack.json.get("colours"), dict) else {}
+    groups = cols.get("groups") if isinstance(cols.get("groups"), dict) else {}
+    qs_active = groups.get("qs_tile_active") if isinstance(groups.get("qs_tile_active"), dict) else {}
+    primary = cols.get("primary") if isinstance(cols.get("primary"), dict) else {}
+    for candidate in (
+        qs_active.get("dark"),
+        qs_active.get("light"),
+        primary.get("dark"),
+        primary.get("light"),
+        cols.get("seed"),
+        pack.palette.get("xx1"),
+        pack.palette.get("lxx1"),
+    ):
+        norm = _normalize_hex(candidate)
+        if norm is not None:
+            return norm
+    return "#3DE0F5"
+
+
+def _readable_on(hex_colour: str) -> tuple[int, int, int]:
+    """Black or white ink with highest WCAG contrast on [hex_colour], matching StudioComponents.readableOn."""
+    r, g, b = (v / 255.0 for v in rgb(hex_colour))
+    lin = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) + 0.05
+    return (16, 20, 28) if (lum / 0.05 >= 1.05 / lum) else (255, 255, 255)
+
+
+def _tint_mask(picture: Image.Image, ink: tuple[int, int, int]) -> Image.Image:
+    """Applies BlendMode.SrcIn tint [ink] to an RGBA alpha mask, preserving exact anti-aliased alpha."""
+    arr = np.asarray(picture.convert("RGBA"), dtype=np.uint8).copy()
+    arr[..., 0] = ink[0]
+    arr[..., 1] = ink[1]
+    arr[..., 2] = ink[2]
+    return Image.fromarray(arr, "RGBA")
 
 
 def compose(pack: Pack, stack: list[tuple[Path, str | None]], night_slots: bool = False) -> Image.Image | None:
@@ -624,6 +671,29 @@ def build(pack: Pack, out: Path) -> tuple[dict, dict]:
         save(sb_sheet, out / "status-bar.webp", 90)
         layout["statusBar"] = ["status-bar.webp", STATUS_BAR_COLS, sb_rows, sb_labels]
 
+    # Flat Quick panel icons (qsglyph-qsflat): pure alpha masks tinted with readable ink on active tile color.
+    qs_tile_bg = _qs_tile_bg(pack)
+    flat_names = [
+        r for r in pack.resources("qsglyph-qsflat")
+        if pack.stack("qsglyph-qsflat", r) and not pack.stack("qsglyph-qsflat", r)[0][0].name.endswith(".9.png")
+    ]
+    if flat_names:
+        flat_ink = _readable_on(qs_tile_bg)
+        flat_rows = math.ceil(len(flat_names) / FLAT_QS_COLS)
+        flat_sheet = Image.new("RGBA", (FLAT_QS_COLS * FLAT_QS_TILE, flat_rows * FLAT_QS_TILE), (0, 0, 0, 0))
+        for idx_fq, resource in enumerate(flat_names):
+            stack = pack.stack("qsglyph-qsflat", resource)
+            raw_fq = compose(pack, stack, night_slots=False)
+            if raw_fq is None:
+                continue
+            tinted_fq = _tint_mask(raw_fq, flat_ink)
+            flat_sheet.alpha_composite(
+                on(None, tinted_fq, FLAT_QS_TILE, FLAT_QS_TILE, ICON_SHARE),
+                ((idx_fq % FLAT_QS_COLS) * FLAT_QS_TILE, (idx_fq // FLAT_QS_COLS) * FLAT_QS_TILE),
+            )
+        save(flat_sheet, out / "flat-qs.webp", 90)
+        layout["flatQs"] = ["flat-qs.webp", FLAT_QS_COLS, flat_rows, [caption(n) for n in flat_names]]
+
     for category, name, label in (("keyboard", "keyboard.webp", "Samsung Keyboard"), ("keyboard_night", "keyboard-night.webp", "Samsung Keyboard, dark mode")):
         picture = keyboard(pack, category) if category in pack.by_category else None
         if picture is not None:
@@ -793,6 +863,7 @@ def build(pack: Pack, out: Path) -> tuple[dict, dict]:
     palette_c = {
         "bg": pack.colour("xx0", "#10141C"), "card": pack.colour("xx5", "#1B2230"), "ink": pack.colour("xx3", "#FFFFFF"),
         "accent": pack.colour("xx1", "#3DE0F5"), "second": pack.colour("xx2", "#FF6B5B"),
+        "qsTile": qs_tile_bg,
         "page": pack.colour("lxx0", "#F2F4F8"), "pageCard": pack.colour("lxx5", "#E3E7EE"),
         "pageInk": pack.colour("lxx3", "#10141C"), "pageAccent": pack.colour("lxx1", "#1E6FD9"),
     }
@@ -868,6 +939,9 @@ def _pack_outputs_exist(pack_id: str, layout: dict) -> bool:
     sb = layout.get("statusBar")
     if sb:
         needed.append(sb[0])
+    fq = layout.get("flatQs")
+    if fq:
+        needed.append(fq[0])
     sheet_meta = layout.get("sheet")
     if sheet_meta:
         needed.append(sheet_meta[0])

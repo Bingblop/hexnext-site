@@ -5,10 +5,15 @@ import {
   fetchCatalog,
   loadConfig,
   loadState,
+  publishNextThemePack,
   releaseLock,
   saveState,
 } from '../features/publisher.ts';
-import { parseQueueInput } from '../features/logic.ts';
+import {
+  FORCE_POST_NEXT_VALUE,
+  parseQueueInput,
+  resolveSelectedFormValue,
+} from '../features/logic.ts';
 
 export const forms = new Hono();
 
@@ -54,7 +59,7 @@ forms.post('/queue-themes-submit', async (c) => {
       return c.json<UiResponse>(
         {
           showToast: {
-            text: 'Theme queue cleared — bot will use the 50-pack randomizer.',
+            text: `Theme queue cleared — bot will use the ${catalog.packs.length}-pack randomizer.`,
             appearance: 'success',
           },
         },
@@ -85,5 +90,50 @@ forms.post('/queue-themes-submit', async (c) => {
     if (lockValue) {
       await releaseLock(lockValue);
     }
+  }
+});
+
+forms.post('/force-post-theme-submit', async (c) => {
+  try {
+    const values = extractValues(await c.req.json());
+    const selectedPackId = resolveSelectedFormValue(values.packId);
+    const packId =
+      selectedPackId && selectedPackId !== FORCE_POST_NEXT_VALUE ? selectedPackId : undefined;
+    const outcome = await publishNextThemePack({
+      force: true,
+      ...(packId ? { packId } : {}),
+    });
+    if (outcome.posted) {
+      const resetNote = outcome.cycleReset ? ' (pack cycle reset!)' : '';
+      return c.json<UiResponse>(
+        {
+          showToast: {
+            text: `Posted ${outcome.packName ?? outcome.packId}${resetNote}`,
+            appearance: 'success',
+          },
+          ...(outcome.postUrl ? { navigateTo: outcome.postUrl } : {}),
+        },
+        200
+      );
+    }
+    const detail = outcome.detail ? ` (${outcome.detail.slice(0, 120)})` : '';
+    return c.json<UiResponse>(
+      {
+        showToast: {
+          text: `Theme post skipped: ${outcome.reason ?? 'unknown'}${detail}`,
+        },
+      },
+      200
+    );
+  } catch (error) {
+    console.error('Manual theme post failed:', error);
+    return c.json<UiResponse>(
+      {
+        showToast: {
+          text: `Theme post failed: ${error instanceof Error ? error.message : 'error'}`,
+        },
+      },
+      200
+    );
   }
 });

@@ -794,6 +794,8 @@ section { padding: 84px 0; position: relative; }
 .cell { display: block; border-radius: 13px; overflow: hidden; background: var(--p-card); transition: transform var(--dur-fast) var(--ease-spring); }
 .cell:hover { transform: scale(1.07); }
 .grid.round .cell { border-radius: 50%; padding: 17%; }
+.grid.round.g-flatqs .cell { background: var(--p-qs-tile, var(--p-accent)); }
+.grid.round.g-flatqs .cell .sp { background-color: transparent; }
 .grid.g-powermenu { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); }
 .grid.g-lockscreen { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
 .surface { display: flex; flex-direction: column; gap: 12px; }

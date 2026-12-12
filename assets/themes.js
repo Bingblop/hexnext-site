@@ -407,7 +407,8 @@
     var root = el('div', 'pack-body');
     var vars = {
       '--p-bg': c.bg, '--p-card': c.card, '--p-ink': inkOn(c.bg), '--p-card-ink': inkOn(c.card),
-      '--p-accent': c.accent, '--p-accent-ink': inkOn(c.accent), '--p-page': c.page, '--p-page-ink': inkOn(c.page)
+      '--p-accent': c.accent, '--p-accent-ink': inkOn(c.accent), '--p-qs-tile': c.qsTile || c.accent,
+      '--p-page': c.page, '--p-page-ink': inkOn(c.page)
     };
     Object.keys(vars).forEach(function (k) { root.style.setProperty(k, vars[k]); });
     activeAccentRefresh = null;
@@ -531,6 +532,27 @@
       bar.appendChild(note);
       root.appendChild(bar);
 
+      var flatQsRendered = false;
+      var appendFlatQsCard = function () {
+        if (flatQsRendered || !layout.flatQs || layout.flatQs.length < 4) return;
+        flatQsRendered = true;
+        var fq = layout.flatQs;
+        var fqCols = fq[1], fqRows = fq[2], fqNames = fq[3] || [];
+        var fqW = fqCols * 60, fqH = fqRows * 60;
+        var fqCard = card('Flat Quick panel icons', fqNames.length + ' flat glyphs · active tile style', true);
+        var fqGrid = el('div', 'grid round g-flatqs');
+        fqGrid.setAttribute('role', 'img');
+        fqGrid.setAttribute('aria-label', 'Flat Quick panel icons: ' + fqNames.join(', '));
+        fqNames.forEach(function (lbl, idx) {
+          var cell = el('span', 'cell');
+          cell.title = lbl;
+          cell.appendChild(sprite((idx % fqCols) * 60, Math.floor(idx / fqCols) * 60, 60, fqW, fqH));
+          fqGrid.appendChild(cell);
+        });
+        sheet(fqGrid, theme, fq[0], false);
+        fqCard.appendChild(fqGrid);
+        arts.appendChild(fqCard);
+      };
       var W = layout.atlas[0], H = layout.atlas[1];
       layout.parts.forEach(function (part) {
         var cd = card(part.label, '', part.kind === 'round');
@@ -561,7 +583,9 @@
         }
         cards.push({ card: cd, count: part.names.length });
         arts.appendChild(cd);
+        if (part.k === 'qsglyph') appendFlatQsCard();
       });
+      appendFlatQsCard();
       pick(chosen, false);
     }
 

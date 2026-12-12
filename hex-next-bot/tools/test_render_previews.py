@@ -28,20 +28,52 @@ EXPECTED_SLIDE_STEMS = [
     "07-light-keyboard-notif-header",
     "08-settings-background-split",
     "09-qs-tiles-3d",
-    "10-lockscreen-art",
-    "11-lockscreen-pin-pattern",
-    "12-controls-switches-checkboxes-scrubbers",
-    "13-status-bar-multicolor",
-    "14-more-custom-art",
+    "10-qs-tiles-flat",
+    "11-lockscreen-art",
+    "12-lockscreen-pin-pattern",
+    "13-controls-switches-checkboxes-scrubbers",
+    "14-status-bar-multicolor",
+    "15-more-custom-art",
 ]
 
 
 class RenderPreviewsTest(unittest.TestCase):
-    def test_extracts_all_50_theme_packs(self) -> None:
+    def test_extracts_all_53_theme_packs(self) -> None:
         packs, _layouts = render_previews.load_site_manifest(REPO_ROOT)
-        self.assertEqual(len(packs), 50)
+        self.assertEqual(len(packs), 53)
         ids = {p["id"] for p in packs}
-        self.assertIn("galaxy", ids)
+        self.assertTrue({"galaxy", "parasite", "aosp", "picasso"}.issubset(ids))
+
+    def test_all_53_packs_have_short_jargon_free_descriptions(self) -> None:
+        packs, _layouts = render_previews.load_site_manifest(REPO_ROOT)
+        forbidden = (
+            "frro",
+            "material 3",
+            "rule-table",
+            "seekbar",
+            "token",
+            "overlay",
+            "gemini",
+            "ai-generated",
+            "ai created",
+            "artificial intelligence",
+            "engineered",
+            "crafted with",
+            "built with",
+            "drawn with",
+        )
+        for pack in packs:
+            pid = pack["id"]
+            desc = render_previews.PACK_DESCRIPTIONS.get(pid, "").strip()
+            self.assertTrue(desc, f"Missing PACK_DESCRIPTIONS entry for {pid}")
+            self.assertLessEqual(len(desc), 240, f"Description too long for {pid}: {len(desc)}")
+            low = desc.lower()
+            for bad in forbidden:
+                self.assertNotIn(bad, low, f"Forbidden term {bad!r} in description for {pid}")
+            self.assertIsNone(
+                render_previews.re.search(r"\bai\b", low),
+                f"Description for {pid} must not mention AI",
+            )
 
     def test_uses_website_style_with_no_phone_frames_and_skips_monochrome_looks(self) -> None:
         source = (TOOLS_DIR / "render_previews.py").read_text(encoding="utf-8")
@@ -56,51 +88,59 @@ class RenderPreviewsTest(unittest.TestCase):
         self.assertNotIn("look-signature.webp", source)
         self.assertNotIn("def _draw_phone", source)
 
-    def test_renders_14_website_style_slides_for_single_pack(self) -> None:
+    def test_renders_15_website_style_slides_including_flat_qs(self) -> None:
         packs, layouts = render_previews.load_site_manifest(REPO_ROOT)
+        for pack_id in ("galaxy", "parasite", "aosp", "picasso"):
+            pack = next(p for p in packs if p["id"] == pack_id)
+            layout = layouts[pack["l"]]
+            self.assertIn("flatQs", layout, f"{pack_id} layout missing flatQs")
+            self.assertTrue(pack["colors"].get("qsTile"), f"{pack_id} missing qsTile color")
+
+            # Verify all 4 multicolor icon look tabs exist in exact website order
+            look_keys = [look["k"] for look in layout["looks"]]
+            self.assertEqual(
+                look_keys,
+                ["unique-frameless", "regular-frameless", "unique-framed", "regular-framed"],
+            )
+
+            # Verify source sprite sheets preserve real alpha transparency (no opaque tile squares)
+            pack_dir = REPO_ROOT / "assets" / "themes" / pack_id
+            for asset_name in (
+                "look-uniqueframeless.webp",
+                "look-uniqueframed.webp",
+                "look-regularframeless.webp",
+                "look-regularframed.webp",
+                "parts.webp",
+                "status-bar.webp",
+                "flat-qs.webp",
+            ):
+                with Image.open(pack_dir / asset_name) as asset:
+                    a_min, a_max = asset.convert("RGBA").getchannel("A").getextrema()
+                    self.assertEqual(a_min, 0, f"{pack_id}/{asset_name} should preserve transparent alpha")
+                    self.assertEqual(a_max, 255)
+
         galaxy = next(p for p in packs if p["id"] == "galaxy")
         layout = layouts[galaxy["l"]]
-
-        # Verify all 4 multicolor icon look tabs exist in exact website order
-        look_keys = [look["k"] for look in layout["looks"]]
-        self.assertEqual(
-            look_keys,
-            ["unique-frameless", "regular-frameless", "unique-framed", "regular-framed"],
-        )
-
-        # Verify source sprite sheets preserve real alpha transparency (no opaque tile squares)
-        pack_dir = REPO_ROOT / "assets" / "themes" / "galaxy"
-        for asset_name in (
-            "look-uniqueframeless.webp",
-            "look-uniqueframed.webp",
-            "look-regularframeless.webp",
-            "look-regularframed.webp",
-            "parts.webp",
-            "status-bar.webp",
-        ):
-            with Image.open(pack_dir / asset_name) as asset:
-                a_min, a_max = asset.convert("RGBA").getchannel("A").getextrema()
-                self.assertEqual(a_min, 0, f"{asset_name} should preserve transparent alpha")
-                self.assertEqual(a_max, 255)
-
         with tempfile.TemporaryDirectory() as tmp:
             entry = render_previews.render_single_pack((galaxy, layout, str(REPO_ROOT), tmp))
             self.assertEqual(entry["id"], "galaxy")
             self.assertEqual(entry["name"], "Galaxy")
+            self.assertTrue(entry.get("description"), "Expected pack visual description")
             self.assertTrue(entry.get("artVersion"), "Expected non-empty pack artVersion")
-            self.assertEqual(len(entry["slides"]), 14)
+            self.assertEqual(len(entry["slides"]), 15)
 
             out_dir = Path(tmp) / "galaxy"
             stems = [Path(s["file"]).stem for s in entry["slides"]]
             self.assertEqual(stems, EXPECTED_SLIDE_STEMS)
 
-            # Slide 1 is the Wallpaper cover; Slides 2-5 cover all 4 multicolor icon types with all 31 dashboard icons
+            # Slide 1 is the Wallpaper cover; Slides 2-5 cover all 4 multicolor icon types; Slide 10 is Flat QS
             self.assertIn("Wallpaper (Cover)", entry["slides"][0]["caption"])
             self.assertIn("Frameless Icons (Unique)", entry["slides"][1]["caption"])
             self.assertIn("All 31 Settings Dashboard Icons", entry["slides"][1]["caption"])
             self.assertIn("Frameless Icons (Universal / Generic)", entry["slides"][2]["caption"])
             self.assertIn("Framed Icons (Unique)", entry["slides"][3]["caption"])
             self.assertIn("Framed Icons (Universal / Generic)", entry["slides"][4]["caption"])
+            self.assertIn("Flat Quick Panel Icons", entry["slides"][9]["caption"])
 
             for slide in entry["slides"]:
                 self.assertRegex(slide.get("hash", ""), r"^[0-9a-f]{8}$")
@@ -110,7 +150,7 @@ class RenderPreviewsTest(unittest.TestCase):
                     self.assertEqual(im.size, (render_previews.CANVAS_W, render_previews.CANVAS_H))
 
             part_keys = {p["key"] for p in entry["partCounts"]}
-            self.assertTrue({"settingsicon", "myfilesicon", "qsglyph"}.issubset(part_keys))
+            self.assertTrue({"settingsicon", "myfilesicon", "qsglyph", "flatqs"}.issubset(part_keys))
 
     def test_play_badge_and_app_icon_assets_valid(self) -> None:
         assets_dir = TOOLS_DIR.parent / "assets"
@@ -137,8 +177,9 @@ class RenderPreviewsTest(unittest.TestCase):
         self.assertNotEqual(arrow, notdef, "Right arrow glyph should not collapse to .notdef tofu")
         self.assertNotEqual(times, notdef, "Multiplication sign should not collapse to .notdef tofu")
 
-    def test_readable_accent_maintains_legible_contrast_across_all_50_packs(self) -> None:
+    def test_readable_accent_maintains_legible_contrast_across_all_53_packs(self) -> None:
         packs, _layouts = render_previews.load_site_manifest(REPO_ROOT)
+        self.assertEqual(len(packs), 53)
         for pack in packs:
             c = pack["colors"]
             page = render_previews._hex_to_rgb(c["page"])

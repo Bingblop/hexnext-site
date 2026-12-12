@@ -3,18 +3,22 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { composeChangelogCopy, composeThemeCopy } from './copywriter.ts';
 import {
+  buildForcePostPackOptions,
   buildFreshJsonRequest,
   buildSlideUploadItem,
   createInitialState,
+  FORCE_POST_NEXT_VALUE,
   getDueChangelogs,
   isThemePostDue,
   matchFlairId,
   MAX_REDDIT_IMAGES,
   normalizeConfig,
   parseQueueInput,
+  resolveSelectedFormValue,
   resolveSlideVersionToken,
   selectNextThemePack,
   selectSlidesForPost,
+  selectSpecificThemePack,
   syncSettingsQueue,
   validateHoursRange,
   validateHttpsUrl,
@@ -29,58 +33,61 @@ function makePacks(count: number): CatalogPack[] {
     return {
       id,
       name,
+      description: `Bold midnight tones and vivid color pops for ${name}. Crisp, sharp icons stand out on every screen.`,
       colors: {
         bg: '#05070D',
         card: '#141A24',
         ink: '#FFFFFF',
         accent: '#FFE81F',
         second: '#3FA9FF',
+        qsTile: '#0E3A6B',
         page: '#EEF1F5',
         pageCard: '#D5DBE4',
         pageInk: '#0B0F17',
         pageAccent: '#1E6FD9',
       },
-      slides: Array.from({ length: 19 }, (_, s) => ({
+      slides: Array.from({ length: 15 }, (_, s) => ({
         file: `${String(s + 1).padStart(2, '0')}-slide.png`,
         caption: `${name} — Slide ${s + 1}`,
       })),
-      surfaces: ['Full-Bleed Wallpaper', 'Notification Cards', 'Samsung Keyboard'],
+      surfaces: ['Full-Bleed Wallpaper', '110 Flat Quick Panel Icons', 'Notification Cards', 'Samsung Keyboard'],
       partCounts: [
         { key: 'settingsicon', label: 'Settings icons', count: 54 },
         { key: 'myfilesicon', label: 'My Files icons', count: 42 },
         { key: 'qsglyph', label: 'Quick panel glyphs', count: 129 },
+        { key: 'flatqs', label: 'Flat Quick panel icons', count: 110 },
       ],
     };
   });
 }
 
-describe('hex-next-bot scheduling & 50-pack randomizer gate', () => {
-  it('posts all 50 packs without repeating randomly before resetting the gate', () => {
-    const packs = makePacks(50);
+describe('hex-next-bot scheduling, force-post picker & 53-pack randomizer gate', () => {
+  it('posts all 53 packs without repeating randomly before resetting the gate', () => {
+    const packs = makePacks(53);
     let state = createInitialState();
     const seen = new Set<string>();
 
-    for (let step = 0; step < 50; step += 1) {
+    for (let step = 0; step < 53; step += 1) {
       const res = selectNextThemePack(state, packs, step * 3_600_000, () => 0);
       assert.equal(res.source, 'random');
       assert.equal(res.cycleReset, false);
-      assert.equal(seen.has(res.pack.id), false, `Duplicate pack ${res.pack.id} before 50 completed`);
+      assert.equal(seen.has(res.pack.id), false, `Duplicate pack ${res.pack.id} before 53 completed`);
       seen.add(res.pack.id);
       state = res.nextState;
     }
 
-    assert.equal(seen.size, 50);
-    assert.equal(state.postedInCycle.length, 50);
+    assert.equal(seen.size, 53);
+    assert.equal(state.postedInCycle.length, 53);
 
-    // 51st selection must reset the randomizer gate cleanly.
-    const nextCycle = selectNextThemePack(state, packs, 50 * 3_600_000, () => 0);
+    // 54th selection must reset the randomizer gate cleanly.
+    const nextCycle = selectNextThemePack(state, packs, 53 * 3_600_000, () => 0);
     assert.equal(nextCycle.cycleReset, true);
     assert.equal(nextCycle.nextState.postedInCycle.length, 1);
     assert.equal(nextCycle.nextState.postedInCycle[0], nextCycle.pack.id);
   });
 
-  it('posts queued theme packs in exact FIFO order and counts them toward the 50-pack gate', () => {
-    const packs = makePacks(50);
+  it('posts queued theme packs in exact FIFO order and counts them toward the 53-pack gate', () => {
+    const packs = makePacks(53);
     let state = createInitialState();
     state = syncSettingsQueue(state, 'pack-10, Pack 3\npack-42', packs);
     assert.deepEqual(state.themeQueue, ['pack-10', 'pack-03', 'pack-42']);
@@ -103,10 +110,10 @@ describe('hex-next-bot scheduling & 50-pack randomizer gate', () => {
     const resynced = syncSettingsQueue(third.nextState, 'pack-10, Pack 3\npack-42', packs);
     assert.deepEqual(resynced.themeQueue, []);
 
-    // Next 47 random posts must never pick pack-10, pack-03, or pack-42 until all 50 are done.
+    // Next 50 random posts must never pick pack-10, pack-03, or pack-42 until all 53 are done.
     let current = resynced;
     const randomIds = new Set<string>();
-    for (let i = 0; i < 47; i += 1) {
+    for (let i = 0; i < 50; i += 1) {
       const pick = selectNextThemePack(current, packs, (i + 4) * 1_000, () => 0);
       assert.equal(pick.source, 'random');
       assert.equal(pick.cycleReset, false);
@@ -114,12 +121,48 @@ describe('hex-next-bot scheduling & 50-pack randomizer gate', () => {
       randomIds.add(pick.pack.id);
       current = pick.nextState;
     }
-    assert.equal(randomIds.size, 47);
-    assert.equal(current.postedInCycle.length, 50);
+    assert.equal(randomIds.size, 50);
+    assert.equal(current.postedInCycle.length, 53);
 
-    // 51st post resets the gate.
+    // 54th post resets the gate.
     const resetPick = selectNextThemePack(current, packs, 999_000, () => 0);
     assert.equal(resetPick.cycleReset, true);
+  });
+
+  it('lists every catalog pack alphabetically in the force-post picker and supports manual selection', () => {
+    const samplePacks: CatalogPack[] = [
+      { ...makePacks(1)[0]!, id: 'titanium', name: 'Titanium' },
+      { ...makePacks(1)[0]!, id: 'aosp', name: 'AOSP' },
+      { ...makePacks(1)[0]!, id: 'parasite', name: 'Parasite' },
+      { ...makePacks(1)[0]!, id: 'picasso', name: 'Picasso' },
+    ];
+    const options = buildForcePostPackOptions(samplePacks);
+    assert.equal(options.length, 5);
+    assert.deepEqual(options[0], {
+      label: 'Next in Queue / Randomizer (Auto)',
+      value: FORCE_POST_NEXT_VALUE,
+    });
+    assert.deepEqual(
+      options.slice(1).map((opt) => opt.label),
+      ['AOSP', 'Parasite', 'Picasso', 'Titanium']
+    );
+
+    assert.equal(resolveSelectedFormValue(['parasite']), 'parasite');
+    assert.equal(resolveSelectedFormValue('picasso'), 'picasso');
+    assert.equal(resolveSelectedFormValue([]), undefined);
+    assert.equal(resolveSelectedFormValue(undefined), undefined);
+
+    let state = createInitialState();
+    state = { ...state, themeQueue: ['titanium', 'parasite'] };
+    const picked = selectSpecificThemePack(state, samplePacks, 'parasite', 12_345);
+    assert.equal(picked.source, 'manual');
+    assert.equal(picked.pack.id, 'parasite');
+    assert.deepEqual(picked.nextState.themeQueue, ['titanium']);
+    assert.deepEqual(picked.nextState.postedInCycle, ['parasite']);
+    assert.equal(picked.nextState.lastThemePackId, 'parasite');
+    assert.equal(picked.nextState.totalThemePosts, 1);
+
+    assert.throws(() => selectSpecificThemePack(state, samplePacks, 'unknown-pack', 99_999));
   });
 
   it('parses queue input case-insensitively and ignores unknown entries', () => {
@@ -187,11 +230,17 @@ describe('hex-next-bot scheduling & 50-pack randomizer gate', () => {
     assert.equal(getDueChangelogs(entries, ['3.0.0'], 6, t0 + 6 * 3_600_000).length, 1);
   });
 
-  it('respects Reddit 20-image cap with 19 slides + Play badge', () => {
+  it('respects Reddit 20-image cap with 15 slides + Play badge', () => {
     const slides = makePacks(1)[0]!.slides;
-    assert.equal(selectSlidesForPost(slides, true).length, 19);
-    assert.equal(selectSlidesForPost(slides, true).length + 1, MAX_REDDIT_IMAGES);
-    assert.equal(selectSlidesForPost(slides, false).length, 19);
+    assert.equal(selectSlidesForPost(slides, true).length, 15);
+    assert.ok(selectSlidesForPost(slides, true).length + 1 <= MAX_REDDIT_IMAGES);
+    const twentySlides = Array.from({ length: 22 }, (_, i) => ({
+      file: `${i}.png`,
+      caption: `Slide ${i}`,
+    }));
+    assert.equal(selectSlidesForPost(twentySlides, true).length, 19);
+    assert.equal(selectSlidesForPost(twentySlides, true).length + 1, MAX_REDDIT_IMAGES);
+    assert.equal(selectSlidesForPost(twentySlides, false).length, 20);
   });
 
   it('matches flair templates case-insensitively', () => {
@@ -204,7 +253,7 @@ describe('hex-next-bot scheduling & 50-pack randomizer gate', () => {
     assert.equal(matchFlairId(templates, 'Missing'), undefined);
   });
 
-  it('composes factual theme & changelog copy with required footer fields', () => {
+  it('composes short jargon-free theme copy (no AI or design jargon) and factual changelog copy', () => {
     const pack = makePacks(1)[0]!;
     const config = normalizeConfig({
       playStoreUrl: 'https://play.google.com/store/apps/details?id=com.hexnext.themer',
@@ -213,6 +262,7 @@ describe('hex-next-bot scheduling & 50-pack randomizer gate', () => {
     const themeCopy = composeThemeCopy(pack, config);
     assert.match(themeCopy.title, /Pack 1/);
     assert.match(themeCopy.intro, /Pack 1/);
+    assert.match(themeCopy.intro, /15 full-resolution previews/);
     assert.equal(themeCopy.footerHashtag, '#HexOneThemer');
     assert.equal(themeCopy.websiteLabel, 'Hex One Themer Website');
     assert.equal(themeCopy.websiteUrl, 'https://hex-one-themer.com/');
@@ -220,8 +270,26 @@ describe('hex-next-bot scheduling & 50-pack randomizer gate', () => {
       themeCopy.playStoreUrl,
       'https://play.google.com/store/apps/details?id=com.hexnext.themer'
     );
-    assert.ok(themeCopy.techSpecs.some((s) => s.includes('225+')));
-    assert.ok(themeCopy.techSpecs.some((s) => s.includes('FRRO')));
+    assert.ok(themeCopy.highlights.some((h) => h.includes('Flat Quick Panel icons')));
+
+    const combinedText = [themeCopy.title, themeCopy.headline, themeCopy.intro, ...themeCopy.highlights]
+      .join(' ')
+      .toLowerCase();
+    for (const forbidden of [
+      'frro',
+      'material 3',
+      'rule-table',
+      'seekbar',
+      'token',
+      'overlay',
+      'engineered',
+      'gemini',
+      'ai-generated',
+      'artificial intelligence',
+    ]) {
+      assert.equal(combinedText.includes(forbidden), false, `Copy should not contain ${forbidden}`);
+    }
+    assert.equal(/\bai\b/.test(combinedText), false, 'Theme copy must not mention AI');
 
     const changelogCopy = composeChangelogCopy(
       {
@@ -273,7 +341,7 @@ describe('hex-next-bot scheduling & 50-pack randomizer gate', () => {
     );
   });
 
-  it('validates settings inputs and devvit.json contract', () => {
+  it('validates settings inputs, devvit.json contract, and 53-pack catalog snapshot', () => {
     assert.equal(validateHoursRange(24, 1, 720, 'Interval'), undefined);
     assert.ok(validateHoursRange(0, 1, 720, 'Interval'));
     assert.equal(validateHttpsUrl('', true), undefined);
@@ -291,6 +359,7 @@ describe('hex-next-bot scheduling & 50-pack randomizer gate', () => {
       permissions: { http: { domains: string[] }; redis: boolean; media: boolean };
       settings: { subreddit: Record<string, { defaultValue: unknown }> };
       menu: { items: Array<{ label: string; endpoint: string }> };
+      forms: Record<string, string>;
       dev: { subreddit: string };
     };
 
@@ -310,6 +379,8 @@ describe('hex-next-bot scheduling & 50-pack randomizer gate', () => {
         '/internal/menu/open-settings',
       ]
     );
+    assert.equal(devvitConfig.forms.queueThemes, '/internal/form/queue-themes-submit');
+    assert.equal(devvitConfig.forms.forcePostTheme, '/internal/form/force-post-theme-submit');
     assert.equal(devvitConfig.settings.subreddit.themeAutoPostEnabled?.defaultValue, true);
     assert.equal(devvitConfig.settings.subreddit.changelogAutoPostEnabled?.defaultValue, true);
     assert.equal(devvitConfig.settings.subreddit.changelogDelayHours?.defaultValue, 24);
@@ -323,23 +394,39 @@ describe('hex-next-bot scheduling & 50-pack randomizer gate', () => {
     const bundledSnapshot = JSON.parse(
       readFileSync(new URL('../data/catalog.snapshot.json', import.meta.url), 'utf8')
     ) as {
-      packs: Array<{
-        id: string;
-        artVersion?: string;
-        slides: Array<{ file: string; caption: string; hash?: string }>;
-      }>;
+      packs: CatalogPack[];
     };
-    assert.equal(bundledSnapshot.packs.length, 50);
+    assert.equal(bundledSnapshot.packs.length, 53);
+    const ids = new Set(bundledSnapshot.packs.map((p) => p.id));
+    for (const expectedId of ['galaxy', 'parasite', 'aosp', 'picasso']) {
+      assert.ok(ids.has(expectedId), `Catalog snapshot missing ${expectedId}`);
+    }
+
+    // Verify force-post picker includes all 53 pack display names + Auto option.
+    const pickerOptions = buildForcePostPackOptions(bundledSnapshot.packs);
+    assert.equal(pickerOptions.length, 54);
+    assert.equal(pickerOptions[0]?.value, FORCE_POST_NEXT_VALUE);
+
+    const config = normalizeConfig({});
+    for (const pack of bundledSnapshot.packs) {
+      assert.ok(pack.description && pack.description.trim().length > 0, `Missing description for ${pack.id}`);
+      const copy = composeThemeCopy(pack, config);
+      const body = [copy.title, copy.headline, copy.intro, ...copy.highlights].join(' ').toLowerCase();
+      assert.equal(/\b(frro|seekbar|gemini|ai)\b/.test(body), false, `Forbidden term in ${pack.id}`);
+    }
+
     const firstPack = bundledSnapshot.packs[0]!;
     assert.ok(firstPack.artVersion && firstPack.artVersion.length >= 6);
-    assert.equal(firstPack.slides.length, 14);
+    assert.equal(firstPack.slides.length, 15);
     assert.equal(firstPack.slides[0]!.file, '01-wallpaper.jpg');
     assert.equal(firstPack.slides[1]!.file, '02-icons-frameless-unique.png');
     assert.equal(firstPack.slides[2]!.file, '03-icons-frameless-universal.png');
     assert.equal(firstPack.slides[3]!.file, '04-icons-framed-unique.png');
     assert.equal(firstPack.slides[4]!.file, '05-icons-framed-universal.png');
     assert.equal(firstPack.slides[7]!.file, '08-settings-background-split.jpg');
-    assert.equal(firstPack.slides[13]!.file, '14-more-custom-art.png');
+    assert.equal(firstPack.slides[8]!.file, '09-qs-tiles-3d.png');
+    assert.equal(firstPack.slides[9]!.file, '10-qs-tiles-flat.png');
+    assert.equal(firstPack.slides[14]!.file, '15-more-custom-art.png');
     assert.match(firstPack.slides[0]!.hash ?? '', /^[0-9a-f]{8}$/);
   });
 

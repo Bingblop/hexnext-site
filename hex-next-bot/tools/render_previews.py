@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Parallel high-resolution website-style artwork renderer for the Hex One Themer Devvit bot.
 
-Generates 14 crisp, frameless, website-style custom artwork slides per theme pack (no phone frames
+Generates 15 crisp, frameless, website-style custom artwork slides per theme pack (no phone frames
 or mockups), matching the exact visual style of https://hex-one-themer.com/:
 
   01  Pack Wallpaper (Cover picture in the Reddit post)
@@ -13,11 +13,12 @@ or mockups), matching the exact visual style of https://hex-one-themer.com/:
   07  Light Mode Stacked — Settings Header, Notification Card & Samsung Keyboard (Light)
   08  Settings Background Split — Dark Mode (left) & Light Mode (right) with center dividing line
   09  Quick Panel / QS Tile 3D Art — All Quick Panel 3D glyphs on one page
-  10  Lock Screen Art — Clock Art, Lock/Unlock & Fingerprint Icons, Fingerprint Unlock Animation
-  11  Lock Screen PIN & Pattern — Custom PIN Keypad & Custom Pattern Dots stacked
-  12  Controls (Dark & Light) — Custom Switches, One UI Switches, Checkboxes, Radios & Scrubbers
-  13  Multicolor Status Bar Art — Dark & Light live strips + 20 featured icons (300+ per pack)
-  14  More Custom Art — Phone Dialer (Dark & Light), Volume/Brightness Bars, Nav Bar & Dialog Boxes
+  10  Flat Quick Panel Icons — All Flat Quick Panel glyphs on active pack tiles
+  11  Lock Screen Art — Clock Art, Lock/Unlock & Fingerprint Icons, Fingerprint Unlock Animation
+  12  Lock Screen PIN & Pattern — Custom PIN Keypad & Custom Pattern Dots stacked
+  13  Controls (Dark & Light) — Custom Switches, One UI Switches, Checkboxes, Radios & Scrubbers
+  14  Multicolor Status Bar Art — Dark & Light live strips + 20 featured icons (300+ per pack)
+  15  More Custom Art — Phone Dialer (Dark & Light), Volume/Brightness Bars, Nav Bar & Dialog Boxes
 """
 from __future__ import annotations
 
@@ -41,6 +42,64 @@ REPO_ROOT = BOT_DIR.parent
 
 CANVAS_W = 1080
 CANVAS_H = 1350
+
+# Short, plain-English visual descriptions for all 53 theme packs.
+# Focuses strictly on look, palette vibe, and icon quality — zero jargon, zero design process, zero AI mention.
+PACK_DESCRIPTIONS: dict[str, str] = {
+    "galaxy": "Deep-space blacks lit by vivid saber blues, electric yellows, and starry glow. Crisp, high-contrast multicolor icons stand out sharply across every dark and light screen.",
+    "heroes": "Bold comic-book reds, royal blues, and golden yellow accents bursting with heroic energy. Clean, punchy icons pop with sharp outlines and vivid color depth.",
+    "kameha": "Blazing orange and super-gold energy tones set against deep midnight navy. High-detail, vibrant icons bring bold contrast and crisp edges to every menu.",
+    "anime": "Vibrant neon pink, violet, and cyan stage glow paired with dreamy starlight accents. Glossy, colorful icons look crisp, playful, and sharp on every surface.",
+    "athletics": "Stadium-night navy energized with bright orange, electric blue, and crisp lime highlights. Clean, bold icons stay super legible and sharp in both dark and light modes.",
+    "beachday": "Warm golden sand, turquoise surf, and sunny coral tones for a bright coastal feel. Cheerful, crisp icons keep every menu looking fresh, colorful, and easy to read.",
+    "medieval": "Rich torchlit oak, stone charcoal, royal crimson, and gleaming gold accents. Detailed crest-inspired icons bring warm depth and sharp clarity across the interface.",
+    "aquatica": "Deep ocean blues illuminated by glowing teal reefs and soft coral highlights. Luminous, crisp icons stay vivid and easy to spot on both dark and light panels.",
+    "rainforest": "Deep canopy greens paired with bright lime foliage and warm tropical amber accents. Lush, sharp multicolor icons bring rich color and crisp detail to every screen.",
+    "arcticfreeze": "Crystalline ice blues, polar navy, and frosted aurora violet highlights. Clean, razor-sharp icons gleam with cool contrast across dark and light menus.",
+    "fluffkins": "Cozy pastel pinks, soft lavender, and sky-blue cloud tones with warm plush charm. Cute, bright icons stay clean, sharp, and effortless to read everywhere.",
+    "galactica": "Swirling violet nebulae, magenta starfields, and cosmic cyan accents on deep space black. Vivid, sharp icons shine with rich glow and crisp legibility.",
+    "magical": "Enchanted midnight purples accented with sparkling gold and dreamy pastel rose. Crisp, luminous icons give every menu a bright storybook shimmer.",
+    "america": "Classic midnight blue, bold crimson red, and crisp starlight white with festive energy. Clean, high-contrast icons stand out sharply across every screen.",
+    "earth": "Deep orbital blues and lush emerald greens bathed in warm sunrise light. Crisp, natural multicolor icons bring clean balance and clarity to dark and light views.",
+    "bluedudes": "Playful sky-blue and storybook forest tones accented with bright mushroom reds and soft white. Cheerful, sharp icons keep every row colorful and easy to scan.",
+    "nostalgia": "Bold 90s throwback purples paired with electric orange, bright lime, and teal pops. Fun, high-contrast icons stay crisp and punchy across every menu.",
+    "videogames1": "Bright retro-arcade reds, sunny gold coins, and vivid primary colors on deep navy. Sharp, playful icons pop with crisp edges and cheerful clarity.",
+    "videogames2": "Cinematic midnight blues lit by electric cyan glow and cool metallic tones. Sleek, high-detail icons stay razor-sharp and readable on dark and light screens.",
+    "pocketmonsters": "Energetic cobalt blues, bright lightning yellow, and fiery red adventure accents. Crisp, vibrant multicolor icons look lively and unmistakable across every screen.",
+    "weather": "Stormy slate blues lit by sky cyan and bright golden sunbreaks. Clean, sharp icons bring crisp contrast and an airy, polished look to every menu.",
+    "autumn": "Cozy espresso browns warmed by maple orange, crimson leaf reds, and golden amber. Rich, crisp icons deliver inviting seasonal color with sharp clarity.",
+    "junkfood": "Sweet berry plum paired with cotton-candy pink, mint, and glossy sprinkle colors. Bright, playful icons pop with clean shapes and crisp detail.",
+    "luxurycars": "Sleek carbon black accented with gleaming champagne gold and glossy crimson highlights. Ultra-clean, refined icons deliver sharp contrast and a high-end finish.",
+    "heartattack": "Bold diner reds, warm cheddar gold, and rich dark espresso backdrops. Vivid, crisp icons pack punchy color and sharp detail into every menu.",
+    "sky": "Calm azure and powder blues brightened by soft cloud whites and warm golden sunbeams. Crisp, airy icons keep both dark and light screens clean and effortless to read.",
+    "upsetbirds": "Lively navy skies paired with bold cartoon red, sunny yellow, and sky-blue pops. Crisp, expressive icons stand out immediately with clean lines and vivid color.",
+    "zombieplanters": "Playful midnight garden greens lit by neon leaf lime and sunny marigold accents. Bold, sharp icons bring punchy color and crisp clarity to every screen.",
+    "fantasy": "Deep emerald forest tones enriched with antique gold and warm ember orange. Rich, crisp icons pair atmospheric color with sharp, clean legibility.",
+    "mmo": "Deep midnight navy paired with glowing quest gold, royal blue, and bold crimson banners. Crisp, chunky multicolor icons stand out clearly across dark and light screens.",
+    "ff": "Deep sapphire blues accented with luminous crystal cyan and soft silver-violet light. Crisp, elegant icons shine with clean contrast and refined detail.",
+    "pixelized": "Clean dark charcoal and crisp light surfaces accented with soft sky blue and fresh mint green. Minimal, sharp icons keep every menu sleek, balanced, and easy to scan.",
+    "miui": "Smooth slate charcoal paired with lively tangerine orange and crisp aqua accents. Clean, bright icons stay bold, modern, and effortless to read.",
+    "apples": "True-black dark mode and bright clean light mode paired with vibrant ocean blue and fresh green. Glossy, super-crisp icons bring sharp polish to every screen.",
+    "color": "Crisp obsidian and pure white surfaces brightened with fresh emerald green and vivid sky blue. Clean, balanced icons pop with sharp shapes and high clarity.",
+    "hyper": "Pure-black surfaces lit by electric royal blue and energetic orange accents. Smooth, glowing icons stay ultra-crisp and vibrant across both dark and light screens.",
+    "computer": "Cool graphite darks and clean light surfaces accented with luminous sky blue and fresh green. Frosted, sharp icons bring crisp clarity and a sleek desktop feel.",
+    "mac": "Refined graphite gray paired with smooth periwinkle indigo and warm amber accents. Glossy, clean icons deliver razor-sharp detail and calm contrast everywhere.",
+    "fruity": "Deep berry purple energized with juicy citrus orange, zesty lime, and bright melon hues. Crisp, vibrant icons look fresh, colorful, and super clear on every screen.",
+    "beanie": "Warm plum tones brightened by soft rose pink and playful pastel lavender accents. Cozy, crisp icons keep every menu friendly, colorful, and sharp.",
+    "stoneage": "Warm earth browns and carved sandstone tones accented with fiery orange and turquoise. Bold, high-contrast icons stand out with crisp edges and rugged warmth.",
+    "future": "Retro-futuristic midnight navy lit by bright atomic teal and warm coral accents. Sleek, sharp icons bring clean lines and vivid contrast across dark and light screens.",
+    "oz": "Deep emerald greens sparkling with vivid jewel tones, ruby red, and bright rose highlights. Crisp, radiant icons shine with rich color and sharp definition.",
+    "steroids": "Bold midnight slate energized by vivid electric blue and bright emerald accents. Chunky, glossy 3D-style icons pop with ultra-sharp depth and crystal-clear contrast.",
+    "oceanlife": "Open-water navy illuminated by bright surf cyan and warm sunlit coral hues. Clean, crisp icons stay refreshing, colorful, and easy to read on every panel.",
+    "safari": "Rich savanna earth tones accented with warm sunset amber and fresh acacia green. Warm, crisp icons bring bold contrast and natural clarity to every screen.",
+    "overdrive": "Midnight black-navy charged with neon racing green and electric cyan highlights. Razor-sharp glowing icons deliver high-voltage contrast across dark and light modes.",
+    "afterglow": "Smooth twilight charcoal glowing with soft periwinkle blue and warm coral-pink light. Sleek, crisp icons pair subtle neon edges with effortless readability.",
+    "rockpaperscissors": "Pure obsidian black cut through with punchy neon lime and warm gold accents. Ultra-sharp line icons glow brightly with bold contrast on every screen.",
+    "titanium": "Stealth true black accented with brushed warm titanium gold and muted olive green. Ultra-clean, precision icons look crisp, understated, and razor-sharp.",
+    "parasite": "Moody charcoal ink-wash textures and deep teal smoke on pitch-black surfaces, sparked with electric cyan-blue and bright mint highlights. Razor-sharp neon icons leap off every dark and light screen.",
+    "aosp": "Deep ocean-teal wave tones paired with classic charcoal, clean white, and vibrant Android blue accents. Ultra-clean, sharp icons keep every menu minimal, timeless, and effortless to read.",
+    "picasso": "Sleek dark monochrome geometry contrasted with bold neon lime, bright aqua, and vivid gallery colors. Striking, ultra-crisp multicolor icons bring high-energy clarity to every screen.",
+}
 
 DIAL_KEYS: list[tuple[str, str]] = [
     ("1", ""), ("2", "ABC"), ("3", "DEF"),
@@ -589,6 +648,13 @@ def _slice_status_bar(
         if x1 <= sb_img.width and y1 <= sb_img.height and x1 > x0 and y1 > y0:
             out.append((str(lbl), sb_img.crop((x0, y0, x1, y1)).convert("RGBA")))
     return out
+
+
+def _slice_flat_qs(
+    flat_img: Image.Image | None,
+    flat_meta: list[Any] | None,
+) -> list[tuple[str, Image.Image]]:
+    return _slice_status_bar(flat_img, flat_meta)
 
 
 # --- Website-style canvas, header, cards, pills & footer (NO phone frames!) -------------------
@@ -1198,6 +1264,7 @@ def render_single_pack(task: tuple[dict[str, Any], dict[str, Any], str, str]) ->
     ink_rgb = _ink_on(bg_rgb)
     accent_rgb = _hex_to_rgb(c.get("accent", "#3DE0F5"), (61, 224, 245))
     second_rgb = _hex_to_rgb(c.get("second", "#FF6B5B"), (255, 107, 91))
+    qs_tile_rgb = _hex_to_rgb(c.get("qsTile") or c.get("accent", "#3DE0F5"), accent_rgb)
     page_rgb = _hex_to_rgb(c.get("page", "#F2F4F8"), (242, 244, 248))
     page_card_rgb = _hex_to_rgb(c.get("pageCard", "#E3E7EE"), (227, 231, 238))
     page_ink_rgb = _ink_on(page_rgb)
@@ -1232,9 +1299,11 @@ def render_single_pack(task: tuple[dict[str, Any], dict[str, Any], str, str]) ->
     lock_pattern = _open_img(pack_dir / "lock-pattern.webp")
     parts_img = _open_img(pack_dir / "parts.webp")
     sb_img = _open_img(pack_dir / "status-bar.webp")
+    flat_qs_img = _open_img(pack_dir / "flat-qs.webp")
 
     sb_icons = _slice_status_bar(sb_img, layout.get("statusBar"))
     sb_map = {lbl: im for lbl, im in sb_icons}
+    flat_qs_icons = _slice_flat_qs(flat_qs_img, layout.get("flatQs"))
 
     # Load ONLY the 4 multicolor icon atlases (strictly skipping any accent/signature monochrome looks).
     parts_by_key = {p["k"]: p for p in layout.get("parts", [])}
@@ -1301,7 +1370,7 @@ def render_single_pack(task: tuple[dict[str, Any], dict[str, Any], str, str]) ->
     day_dial_btns = get_dial_items(day_mode, is_day=True)
     night_dial_btns = get_dial_items(night_mode, is_day=False) or day_dial_btns
 
-    total_slides = 14
+    total_slides = 15
     slides_meta: list[dict[str, str]] = []
 
     def emit(canvas: Image.Image, stem: str, caption: str, *, force_png: bool = False) -> None:
@@ -1505,7 +1574,59 @@ def render_single_pack(task: tuple[dict[str, Any], dict[str, Any], str, str]) ->
     emit(c9, "09-qs-tiles-3d", f"{pack_name} — All {len(qs_icons)} Quick Panel 3D Tile Icons", force_png=True)
 
     # =========================================================================
-    # SLIDE 10: Lock Screen Art All Together (Clock + Lock/Unlock/Fingerprint + FP Unlock Anim)
+    # SLIDE 10: Flat Quick Panel Icons — All flat QS glyphs on active pack tiles
+    # =========================================================================
+    c10_flat = _make_site_canvas(bg_rgb, accent_rgb)
+    _draw_site_header(
+        c10_flat,
+        pack_name,
+        f"All {len(flat_qs_icons)} Flat Quick Panel Icons · Active Pack Tile Style",
+        "QUICK PANEL · FLAT ICONS",
+        accent_rgb,
+        ink_rgb,
+        swatches,
+    )
+    fqs_top = _draw_art_card(
+        c10_flat,
+        (36, 140, CANVAS_W - 36, 1296),
+        f"Flat Quick Panel Icons ({len(flat_qs_icons)})",
+        "Website circular tile view · every flat icon in this pack",
+        fill_rgb=panel_bg,
+        border_rgba=(255, 255, 255, 36),
+        title_rgb=ink_rgb,
+        sub_rgb=accent_rgb,
+    )
+    if flat_qs_icons:
+        d10f = ImageDraw.Draw(c10_flat, "RGBA")
+        fqs_cols = 11
+        fqs_rows = max(1, math.ceil(len(flat_qs_icons) / float(fqs_cols)))
+        avail_w = CANVAS_W - 104
+        avail_h = 1282 - (fqs_top + 10)
+        pitch_x = avail_w / float(fqs_cols)
+        pitch_y = avail_h / float(fqs_rows)
+        circle_d = max(48, min(82, int(min(pitch_x, pitch_y) * 0.86)))
+        glyph_sz = max(32, int(circle_d * 0.66))
+        start_x = 52
+        start_y = fqs_top + 10 + max(0, int((avail_h - fqs_rows * pitch_y) // 2))
+        tile_outline = (255, 255, 255, 64)
+        for fi, (_, fim) in enumerate(flat_qs_icons):
+            fc, fr = fi % fqs_cols, fi // fqs_cols
+            cx = int(round(start_x + fc * pitch_x + (pitch_x - circle_d) / 2.0))
+            cy = int(round(start_y + fr * pitch_y + (pitch_y - circle_d) / 2.0))
+            d10f.ellipse(
+                [cx, cy, cx + circle_d, cy + circle_d],
+                fill=_rgba(qs_tile_rgb, 255),
+                outline=tile_outline,
+                width=1,
+            )
+            g = _crop_to_visible(fim, pad=1)
+            g.thumbnail((glyph_sz, glyph_sz), Image.Resampling.LANCZOS)
+            _alpha_paste_clipped(c10_flat, g, (cx + (circle_d - g.width) // 2, cy + (circle_d - g.height) // 2))
+    _draw_site_footer(c10_flat, 10, total_slides, ink_rgb, accent_rgb)
+    emit(c10_flat, "10-qs-tiles-flat", f"{pack_name} — All {len(flat_qs_icons)} Flat Quick Panel Icons", force_png=True)
+
+    # =========================================================================
+    # SLIDE 11: Lock Screen Art All Together (Clock + Lock/Unlock/Fingerprint + FP Unlock Anim)
     # =========================================================================
     c10 = _make_site_canvas(bg_rgb, accent_rgb)
     _draw_site_header(
@@ -1667,11 +1788,11 @@ def render_single_pack(task: tuple[dict[str, Any], dict[str, Any], str, str]) ->
         d10.text((sx + 50, cy_sw + 22), cname, fill=_rgba(ink_rgb, 232), font=_load_font(13, bold=True))
     d10.text((mx, meta_box[3] - 46), "Custom PIN & Pattern art shown next →", fill=_rgba(accent_rgb, 225), font=_load_font(15, bold=True))
 
-    _draw_site_footer(c10, 10, total_slides, ink_rgb, accent_rgb)
-    emit(c10, "10-lockscreen-art", f"{pack_name} — Lock Screen Clock, Lock/Fingerprint Icons & Unlock Animation", force_png=True)
+    _draw_site_footer(c10, 11, total_slides, ink_rgb, accent_rgb)
+    emit(c10, "11-lockscreen-art", f"{pack_name} — Lock Screen Clock, Lock/Fingerprint Icons & Unlock Animation", force_png=True)
 
     # =========================================================================
-    # SLIDE 11: PIN Number & Pattern Custom Art Stacked
+    # SLIDE 12: PIN Number & Pattern Custom Art Stacked
     # =========================================================================
     c11 = _make_site_canvas(bg_rgb, accent_rgb)
     _draw_site_header(
@@ -1829,11 +1950,11 @@ def render_single_pack(task: tuple[dict[str, Any], dict[str, Any], str, str]) ->
     d11.text((pat_detail[0] + 22, pat_detail[3] - 64), "Scales smoothly as you trace", fill=_rgba(ink_rgb, 195), font=_load_font(14, bold=False))
     d11.text((pat_detail[0] + 22, pat_detail[3] - 40), "Matched to pack accent glow", fill=_rgba(safe_second, 235), font=_load_font(14, bold=True))
 
-    _draw_site_footer(c11, 11, total_slides, ink_rgb, accent_rgb)
-    emit(c11, "11-lockscreen-pin-pattern", f"{pack_name} — Lock Screen PIN Number & Pattern Custom Art", force_png=True)
+    _draw_site_footer(c11, 12, total_slides, ink_rgb, accent_rgb)
+    emit(c11, "12-lockscreen-pin-pattern", f"{pack_name} — Lock Screen PIN Number & Pattern Custom Art", force_png=True)
 
     # =========================================================================
-    # SLIDE 12: Controls — Switch Art (Dark & Light), Checkboxes & Radios, and Scrubbers (One Page)
+    # SLIDE 13: Controls — Switch Art (Dark & Light), Checkboxes & Radios, and Scrubbers (One Page)
     # =========================================================================
     c12 = _make_site_canvas(bg_rgb, accent_rgb)
     _draw_site_header(
@@ -1985,11 +2106,11 @@ def render_single_pack(task: tuple[dict[str, Any], dict[str, Any], str, str]) ->
         oneui_sw=day_oneui_sw,
         controls=day_controls,
     )
-    _draw_site_footer(c12, 12, total_slides, ink_rgb, accent_rgb)
-    emit(c12, "12-controls-switches-checkboxes-scrubbers", f"{pack_name} — Switches (Dark & Light), Checkboxes, Radios & SeekBar Scrubbers", force_png=True)
+    _draw_site_footer(c12, 13, total_slides, ink_rgb, accent_rgb)
+    emit(c12, "13-controls-switches-checkboxes-scrubbers", f"{pack_name} — Switches (Dark & Light), Checkboxes, Radios & Sliders", force_png=True)
 
     # =========================================================================
-    # SLIDE 13: Multicolor Status Bar Art (One Page)
+    # SLIDE 14: Multicolor Status Bar Art (One Page)
     # =========================================================================
     c13 = _make_site_canvas(bg_rgb, accent_rgb)
     _draw_site_header(
@@ -2066,11 +2187,11 @@ def render_single_pack(task: tuple[dict[str, Any], dict[str, Any], str, str]) ->
             bb = d13.textbbox((0, 0), slbl, font=f_sb)
             d13.text(((bx0 + bx1 - (bb[2] - bb[0])) // 2, by1 - 36), slbl, fill=_rgba(ink_rgb, 232), font=f_sb)
 
-    _draw_site_footer(c13, 13, total_slides, ink_rgb, accent_rgb)
-    emit(c13, "13-status-bar-multicolor", f"{pack_name} — Multicolor Status Bar Art (300+ Custom Icons per Pack)", force_png=True)
+    _draw_site_footer(c13, 14, total_slides, ink_rgb, accent_rgb)
+    emit(c13, "14-status-bar-multicolor", f"{pack_name} — Multicolor Status Bar Art (300+ Custom Icons per Pack)", force_png=True)
 
     # =========================================================================
-    # SLIDE 14: More Custom Art — Phone Dialer (Dark & Light), Bars, Nav Bar & Popup Dialogs
+    # SLIDE 15: More Custom Art — Phone Dialer (Dark & Light), Bars, Nav Bar & Popup Dialogs
     # =========================================================================
     c14 = _make_site_canvas(bg_rgb, accent_rgb)
     _draw_site_header(
@@ -2203,15 +2324,17 @@ def render_single_pack(task: tuple[dict[str, Any], dict[str, Any], str, str]) ->
         btn_col = _readable_accent(dl_acc, sample, txt_ink, min_ratio=3.6)
         d14.text((frame_box[2] - 156, frame_box[3] - 42), "Cancel    OK", fill=_rgba(btn_col, 245), font=_load_font(13, bold=True))
 
-    _draw_site_footer(c14, 14, total_slides, ink_rgb, accent_rgb)
+    _draw_site_footer(c14, 15, total_slides, ink_rgb, accent_rgb)
     emit(
         c14,
-        "14-more-custom-art",
+        "15-more-custom-art",
         f"{pack_name} — Phone Dialer, Volume/Brightness Bars, Nav Bar & Popup Dialog Box Art",
         force_png=True,
     )
 
     surfaces = ["Full-Bleed Wallpaper"]
+    if flat_qs_icons:
+        surfaces.append(f"{len(flat_qs_icons)} Flat Quick Panel Icons")
     if lock_clock or lock_pin or lock_pattern:
         surfaces.append("Lock Screen Clock, Fingerprint Animation, PIN & Pattern Art")
     if sb_icons:
@@ -2233,10 +2356,18 @@ def render_single_pack(task: tuple[dict[str, Any], dict[str, Any], str, str]) ->
         {"key": p["k"], "label": p["label"], "count": len(p.get("names") or [])}
         for p in layout.get("parts", [])
     ]
+    if flat_qs_icons:
+        part_counts.append({"key": "flatqs", "label": "Flat Quick panel icons", "count": len(flat_qs_icons)})
+
+    description = PACK_DESCRIPTIONS.get(
+        pack_id,
+        f"{pack_name} brings bold colors, crisp high-detail multicolor icons, and a cohesive dark and light look across your phone.",
+    )
 
     return {
         "id": pack_id,
         "name": pack_name,
+        "description": description,
         "artVersion": art_version,
         "colors": c,
         "slides": slides_meta,

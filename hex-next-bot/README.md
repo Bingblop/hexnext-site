@@ -6,12 +6,13 @@ Official Reddit Devvit Web bot for the **Hex One Themer** subreddit (`r/HexNext`
 
 - **Automated Multicolor Theme Pack Showcases (`Theme Share` flair)**:
   - Publishes one theme pack per post on your configured schedule.
-  - Embeds up to **15 high-resolution images per post** (14 crisp 1080×1350 website-style artwork cards with no phone frames: Slide 1 Pack Wallpaper cover; Slides 2–5 all 4 multicolor icon styles — Frameless & Framed, Unique & Universal — showing all 31 Settings dashboard icons plus 24 other app icon samples per slide; Slides 6–7 Dark & Light stacked Settings Header, Notification Card & Samsung Keyboard; Slide 8 Dark | Light Settings Background split with center dividing line; Slide 9 all Quick Panel 3D tile icons; Slide 10 Lock Screen clock, lock/unlock/fingerprint icons & fingerprint unlock animation; Slide 11 stacked PIN & Pattern custom art; Slide 12 Dark & Light switches, One UI switches, checkboxes, radios & SeekBar scrubbers; Slide 13 multicolor Status Bar art; Slide 14 Phone Dialer, Volume/Brightness bars, Navigation Bar & Popup Dialog boxes — plus the standard Google Play Store badge when configured).
+  - Embeds up to **16 high-resolution images per post** (15 crisp 1080×1350 website-style artwork cards with no phone frames: Slide 1 Pack Wallpaper cover; Slides 2–5 all 4 multicolor icon styles — Frameless & Framed, Unique & Universal — showing all 31 Settings dashboard icons plus 24 other app icon samples per slide; Slides 6–7 Dark & Light stacked Settings Header, Notification Card & Samsung Keyboard; Slide 8 Dark | Light Settings Background split with center dividing line; Slide 9 all Quick Panel 3D tile icons; Slide 10 all Flat Quick Panel icons; Slide 11 Lock Screen clock, lock/unlock/fingerprint icons & fingerprint unlock animation; Slide 12 stacked PIN & Pattern custom art; Slide 13 Dark & Light switches, One UI switches, checkboxes, radios & slider scrubbers; Slide 14 multicolor Status Bar art; Slide 15 Phone Dialer, Volume/Brightness bars, Navigation Bar & Popup Dialog boxes — plus the standard Google Play Store badge when configured).
   - Always fetches the latest live catalog and cache-busts every slide URL and Redis media cache entry with per-pack `artVersion` and per-slide SHA-256 hashes so updated pack artwork appears automatically on the very next post.
-  - Highlights the theme pack name along with factual Hex One Themer architecture details and exact color palette tokens.
-- **50-Pack Non-Repeating Randomizer Gate + Ordered Queue**:
+  - Uses short, jargon-free descriptions focused on what each pack looks like and its icon quality.
+- **53-Pack Non-Repeating Randomizer Gate, Ordered Queue & Force-Post Pack Picker**:
   - Queue upcoming theme packs in exact order from **Mod Tools → Installed Apps → hex-next-bot** or via the moderator menu action **Hex Next Bot: Queue Theme Packs**.
-  - When the queue is empty, packs are chosen randomly without repeating any pack until all 50 new theme packs have been shared (queued or random), then the gate automatically resets.
+  - Use **Hex Next Bot: Post Theme Pack Now** to open a dropdown listing every pack in the 53-pack catalog by name (or choose **Next in Queue / Randomizer (Auto)**) and publish immediately.
+  - When the queue is empty, packs are chosen randomly without repeating any pack until all 53 new theme packs have been shared (queued, force-posted, or random), then the gate automatically resets.
 - **Delayed Play Store Changelog Announcements (`Announcement` flair)**:
   - Watches `hex-next-bot/changelog_queue.json`, populated automatically by `Hex-Next`'s `Android Universal APK` workflow whenever a new Play Store `.aab` version is built.
   - Automatically fetches the latest **Vector Module** version from `downloads/module.json` and includes it in every changelog announcement post with `(Updated)` or `(Unchanged)` indicated in parentheses.
@@ -24,7 +25,7 @@ Official Reddit Devvit Web bot for the **Hex One Themer** subreddit (`r/HexNext`
   - Ordered theme pack queue input box.
   - **Google Play Store Link** input box (adds the clickable Play Store link and standard Google Play Store badge image at the bottom of every post alongside `#HexOneThemer` and `Hex One Themer Website`).
 - **Bundled Data Fallback**:
-  - Builds bundle the 50-pack catalog snapshot (`src/data/catalog.snapshot.json`), `changelog_queue.json`, and `downloads/module.json` (`tools/sync_bundled_data.mjs`) so all moderator menu actions continue working cleanly even before Reddit approves external HTTP fetch domains.
+  - Builds bundle the 53-pack catalog snapshot (`src/data/catalog.snapshot.json`), `changelog_queue.json`, and `downloads/module.json` (`tools/sync_bundled_data.mjs`) so all moderator menu actions continue working cleanly even before Reddit approves external HTTP fetch domains.
 
 ## Fetch Domains
 
@@ -53,7 +54,7 @@ Official Reddit Devvit Web bot for the **Hex One Themer** subreddit (`r/HexNext`
 
 ## Preview Rendering Pipeline
 
-GitHub Pages runs `python3 hex-next-bot/tools/render_previews.py --out hex-next-bot/previews` during `.github/workflows/pages.yml` deployment, publishing all 50 packs' 14 high-resolution multicolor close-up slides and `catalog.json` without bloating git history.
+GitHub Pages runs `python3 hex-next-bot/tools/render_previews.py --out hex-next-bot/previews` during `.github/workflows/pages.yml` deployment, publishing all 53 packs' 15 high-resolution multicolor close-up slides (including Flat Quick Panel icons) and `catalog.json` without bloating git history.
 
 ## Local Tests
 
